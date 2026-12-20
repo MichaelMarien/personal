@@ -295,6 +295,41 @@
   .lb-actions { display: flex; justify-content: center; gap: 10px; padding: 12px; }
   .lb-actions button { background: #374151; color: #fff; border: none; border-radius: 9px; padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
   .lb-actions button.danger { background: #7f1d1d; }
+  /* Game detail / box score */
+  .lb-game { cursor: pointer; }
+  .lb-game:active { background: #1a2237; }
+  .bx-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 16px 14px 8px; }
+  .bx-team { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-weight: 800; font-size: 15px; }
+  .bx-team img { width: 48px; height: 48px; object-fit: contain; }
+  .bx-team.lose { opacity: 0.6; }
+  .bx-final { text-align: center; font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+  .bx-final small { display: block; font-size: 11px; font-weight: 700; opacity: 0.6; margin-top: 4px; }
+  .bx-sec { font-size: 12px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: #9aa6c4; padding: 14px 14px 6px; }
+  .bx-cmp { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .bx-cmp td { padding: 6px 14px; border-bottom: 1px solid #1a2237; }
+  .bx-cmp td:first-child { text-align: left; font-weight: 700; width: 30%; }
+  .bx-cmp td:nth-child(2) { text-align: center; color: #9aa6c4; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .bx-cmp td:last-child { text-align: right; font-weight: 700; width: 30%; }
+  .bx-cmp .best { color: #4ade80; }
+  .bx-leaders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 14px; }
+  .bx-leader { background: #1a2237; border-radius: 10px; padding: 8px 10px; }
+  .bx-leader .lbl { font-size: 11px; color: #9aa6c4; font-weight: 700; text-transform: uppercase; }
+  .bx-leader .who { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bx-leader .val { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .bx-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .bx-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .bx-table th { background: #1f2a44; color: #9aa6c4; font-size: 11px; font-weight: 700; padding: 7px 6px; text-align: right; white-space: nowrap; }
+  .bx-table td { padding: 7px 6px; text-align: right; border-bottom: 1px solid #1a2237; white-space: nowrap; }
+  .bx-table th.l, .bx-table td.l { text-align: left; }
+  .bx-table td.l { font-weight: 600; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+  .bx-table td.l .no { display: inline-block; width: 24px; color: #9aa6c4; font-weight: 700; }
+  .bx-table tr.grp td { font-size: 11px; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.6px; padding: 8px 6px 4px; }
+  .bx-table td.pts { font-weight: 900; }
+  .bx-table tr.tot td { font-weight: 800; background: #161e33; border-bottom: none; }
+  .bx-table tr.pct td { font-size: 11px; color: #9aa6c4; background: #161e33; }
+  .bx-teamsec { display: flex; align-items: center; gap: 8px; color: #fff; font-size: 14px; padding-top: 20px; }
+  .bx-teamsec img { width: 24px; height: 24px; object-fit: contain; }
+  .bx-note { font-size: 11px; opacity: 0.5; text-align: center; padding: 14px; }
   /* Landscape phone tweaks */
   @media (max-height: 480px) {
     .quarter-bar { padding: 6px; }
@@ -312,7 +347,7 @@
     <button class="qbtn" id="qPlus" aria-label="Next quarter">+</button>
     <div class="clock" id="clock" role="timer" aria-label="Game clock — tap to start/pause, hold to reset">10:00</div>
     <div class="clock shot" id="shotclock" role="timer" aria-label="Shot clock — tap to start/pause, hold to reset to 24">24</div>
-    <div class="version" aria-hidden="true">v10 · 2026-11-07</div>
+    <div class="version" aria-hidden="true">v11 · 2026-12-20</div>
   </div>
 
   <div class="teams">
@@ -2113,10 +2148,156 @@
   function recordGame() {
     const na = nameA.value.trim() || 'Home';
     const nb = nameB.value.trim() || 'Away';
-    gameHistory.push({
+    const g = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       t: Date.now(), na, nb, a: scoreA, b: scoreB, q: quarter
-    });
+    };
+    g.box = makeBoxScore(g);
+    gameHistory.push(g);
+    saveHistory();
+  }
+
+  // --- Simulated box score ---
+  // The scoreboard only knows the final score, so per-player stats are made up:
+  // based on each team's roster (minutes, points, rebounds, assists, steals,
+  // blocks and shooting %), with random game-to-game variation, and always
+  // consistent with the final score (team points = sum of players' points =
+  // 2×2PM + 3×3PM + FTM). Seeded by the game id, so it never changes.
+  function rngFor(seedStr) {
+    let h = 1779033703 ^ seedStr.length;
+    for (let i = 0; i < seedStr.length; i++) { h = Math.imul(h ^ seedStr.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+    let a = h >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  // Generic rotation for teams without a known roster (local clubs, custom names).
+  const GENERIC_ROSTER = [
+    { no: 4,  pos: 'PG', mpg: 30, ppg: 14, rpg: 3.5, apg: 5.5, spg: 1.4, bpg: 0.2, fg: 43, tp: 35, ft: 80 },
+    { no: 7,  pos: 'SG', mpg: 29, ppg: 13, rpg: 3.5, apg: 2.5, spg: 1.1, bpg: 0.3, fg: 44, tp: 37, ft: 82 },
+    { no: 10, pos: 'SF', mpg: 28, ppg: 11, rpg: 5.0, apg: 2.0, spg: 1.0, bpg: 0.5, fg: 46, tp: 34, ft: 75 },
+    { no: 12, pos: 'PF', mpg: 27, ppg: 10, rpg: 6.5, apg: 1.5, spg: 0.7, bpg: 0.8, fg: 50, tp: 30, ft: 70 },
+    { no: 15, pos: 'C',  mpg: 25, ppg: 9,  rpg: 7.5, apg: 1.2, spg: 0.5, bpg: 1.3, fg: 56, tp: 0,  ft: 62 },
+    { no: 5,  pos: 'PG', mpg: 20, ppg: 7,  rpg: 2.0, apg: 3.0, spg: 0.8, bpg: 0.1, fg: 41, tp: 33, ft: 78 },
+    { no: 8,  pos: 'SF', mpg: 18, ppg: 6,  rpg: 3.0, apg: 1.0, spg: 0.6, bpg: 0.3, fg: 44, tp: 35, ft: 72 },
+    { no: 11, pos: 'PF', mpg: 15, ppg: 5,  rpg: 3.5, apg: 0.8, spg: 0.4, bpg: 0.5, fg: 48, tp: 28, ft: 68 },
+    { no: 14, pos: 'C',  mpg: 12, ppg: 4,  rpg: 3.5, apg: 0.5, spg: 0.3, bpg: 0.7, fg: 54, tp: 0,  ft: 60 },
+    { no: 9,  pos: 'SG', mpg: 10, ppg: 3,  rpg: 1.0, apg: 0.8, spg: 0.4, bpg: 0.1, fg: 40, tp: 34, ft: 75 },
+  ].map(p => ({ ...p, n: 'Speler #' + p.no }));
+
+  function rotationFor(name) {
+    const t = findTeam(name);
+    const roster = t && ROSTERS[t.id] ? ROSTERS[t.id].players : GENERIC_ROSTER;
+    const sorted = roster.slice().filter(p => p.mpg > 0).sort((x, y) => y.mpg - x.mpg);
+    return sorted.slice(0, Math.min(10, Math.max(8, sorted.filter(p => p.mpg >= 12).length)));
+  }
+
+  // Split an integer total over weights (largest remainder), optional per-item caps.
+  function allocate(total, weights, caps) {
+    const n = weights.length;
+    const out = new Array(n).fill(0);
+    if (total <= 0 || !n) return out;
+    let ws = weights.map(w => Math.max(0, w));
+    let sum = ws.reduce((x, y) => x + y, 0);
+    if (sum <= 0) { ws = ws.map(() => 1); sum = n; }
+    const raw = ws.map(w => total * w / sum);
+    raw.forEach((r, i) => { out[i] = Math.floor(r); });
+    let left = total - out.reduce((x, y) => x + y, 0);
+    const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((x, y) => y[0] - x[0]);
+    for (let k = 0; left > 0; k++, left--) out[order[k % n][1]]++;
+    if (caps) {
+      for (let guard = 0; guard < 1000; guard++) {
+        const over = out.findIndex((v, i) => v > caps[i]);
+        if (over < 0) break;
+        const room = out.map((v, i) => caps[i] - v);
+        const best = room.indexOf(Math.max(...room));
+        if (room[best] <= 0) break;
+        out[over]--; out[best]++;
+      }
+    }
+    return out;
+  }
+
+  function makeBoxScore(g) {
+    const rnd = rngFor(g.id + ':' + g.a + ':' + g.b);
+    const uni = (lo, hi) => lo + (hi - lo) * rnd();
+    const logn = sigma => { const u = Math.max(1e-9, rnd()), v = rnd(); return Math.exp(sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)); };
+    const ot = Math.max(0, (g.q || 4) - 4);
+    const qMin = CLOCK_DEFAULT_MS / 60000;
+    const gameMin = 4 * qMin + ot * 5;
+
+    const side = (name, pts) => {
+      const rot = rotationFor(name);
+      // Minutes: 5 players on court for the whole game, spread by usual minutes.
+      const mins = allocate(5 * gameMin, rot.map(p => p.mpg * uni(0.85, 1.15)), rot.map(() => gameMin - 1));
+      const players = rot.map((p, i) => ({ p, min: mins[i], starter: i < 5 }));
+      const share = x => x.p.mpg ? x.min / x.p.mpg : 0;
+      // Points follow each player's scoring average, with a hot/cold-night swing.
+      const ptsArr = allocate(pts, players.map(x => x.p.ppg * share(x) * logn(0.4)));
+      players.forEach((x, i) => {
+        const p = x.p, P = ptsArr[i];
+        const tp = (p.tp || 0) / 100, ft = (p.ft || 70) / 100, fg = (p.fg || 45) / 100;
+        const threeShare = tp < 0.2 ? 0 : ({ PG: 0.46, SG: 0.5, SF: 0.42, PF: 0.32, C: 0.16 }[p.pos] ?? 0.3) * uni(0.6, 1.4);
+        let ftm = Math.round(P * uni(0.08, 0.24));
+        let rest = P - ftm;
+        // Random rounding so low-scoring games still get their share of 3-pointers.
+        const tpExp = rest * threeShare / 3;
+        let tpm = Math.min(Math.floor(rest / 3), Math.floor(tpExp) + (rnd() < tpExp % 1 ? 1 : 0));
+        let rem = rest - 3 * tpm;
+        if (rem % 2) { if (tpm > 0 && rnd() < 0.5) { tpm--; rem += 3; } else { ftm++; rem--; } }
+        if (rem % 2) { ftm++; rem--; }
+        const twm = rem / 2;
+        const tpPct = Math.min(0.75, Math.max(0.2, tp * uni(0.75, 1.25)));
+        const twPct = Math.min(0.75, Math.max(0.3, (fg + 0.06) * uni(0.8, 1.2)));
+        const tpa = tpm ? Math.max(tpm, Math.round(tpm / tpPct)) : (tp >= 0.2 ? Math.floor(uni(0, 3.5) * share(x)) : 0);
+        const twa = twm ? Math.max(twm, Math.round(twm / twPct)) : (x.min >= 5 ? Math.floor(uni(0, 3)) : 0);
+        const fta = ftm ? Math.max(ftm, Math.round(ftm / Math.min(0.98, ft * uni(0.9, 1.1)))) : (rnd() < 0.2 ? 2 : 0);
+        Object.assign(x, { pts: P, ftm, fta, tpm, tpa, fgm: twm + tpm, fga: twa + tpa });
+      });
+      return players;
+    };
+    const A = side(g.na, g.a), B = side(g.nb, g.b);
+    const sum = (arr, k) => arr.reduce((t, x) => t + x[k], 0);
+
+    // Pace: scale counting stats to how high-scoring this game was vs. the rosters' averages.
+    const expPts = arr => arr.reduce((t, x) => t + x.p.ppg * (x.p.mpg ? x.min / x.p.mpg : 0), 0) || 1;
+    const pace = Math.min(1.4, Math.max(0.15, (g.a + g.b) / (expPts(A) + expPts(B))));
+
+    const finish = (me, opp) => {
+      const myMiss = sum(me, 'fga') - sum(me, 'fgm');
+      const oppMiss = sum(opp, 'fga') - sum(opp, 'fgm');
+      const oppMiss2 = oppMiss - (sum(opp, 'tpa') - sum(opp, 'tpm'));
+      const w = (k, x) => x.p[k] * (x.p.mpg ? x.min / x.p.mpg : 0) * logn(0.45);
+      const expTot = k => me.reduce((t, x) => t + x.p[k] * (x.p.mpg ? x.min / x.p.mpg : 0), 0);
+      const oreb = Math.round(myMiss * uni(0.2, 0.32));
+      const dreb = Math.round(oppMiss * uni(0.62, 0.78));
+      const ast = Math.round(sum(me, 'fgm') * uni(0.52, 0.7));
+      const stl = Math.round(expTot('spg') * pace * uni(0.7, 1.3));
+      const blk = Math.min(Math.round(oppMiss2 * 0.35), Math.round(expTot('bpg') * pace * uni(0.7, 1.4)));
+      return { oreb, dreb, ast, stl, blk, w };
+    };
+    const fa = finish(A, B), fb = finish(B, A);
+    const deal = (me, f, oppStl) => {
+      const add = (key, total, wk) => allocate(total, me.map(x => f.w(wk, x))).forEach((v, i) => { me[i][key] = v; });
+      add('oreb', f.oreb, 'rpg'); add('dreb', f.dreb, 'rpg');
+      // A player can't assist on their own baskets: cap at teammates' made shots.
+      const fgmTot = sum(me, 'fgm');
+      allocate(f.ast, me.map(x => f.w('apg', x)), me.map(x => fgmTot - x.fgm)).forEach((v, i) => { me[i].ast = v; });
+      add('stl', f.stl, 'spg'); add('blk', f.blk, 'bpg');
+      // Turnovers: at least the opponent's steals, plus a few unforced ones.
+      const to = oppStl + Math.round(uni(4, 9) * pace);
+      allocate(to, me.map(x => (x.p.apg * 0.35 + x.p.ppg * 0.06 + 0.3) * (x.p.mpg ? x.min / x.p.mpg : 0) * logn(0.4))).forEach((v, i) => { me[i].to = v; });
+      allocate(Math.round(uni(15, 21) * pace + 3), me.map(x => x.min)).forEach((v, i) => { me[i].pf = Math.min(5, v); });
+      return me.map(x => ({
+        n: x.p.n, no: x.p.no, pos: x.p.pos, st: x.starter ? 1 : 0, min: x.min, pts: x.pts,
+        fgm: x.fgm, fga: x.fga, tpm: x.tpm, tpa: x.tpa, ftm: x.ftm, fta: x.fta,
+        oreb: x.oreb, reb: x.oreb + x.dreb, ast: x.ast, stl: x.stl, blk: x.blk, to: x.to, pf: x.pf
+      }));
+    };
+    return { a: deal(A, fa, fb.stl), b: deal(B, fb, fa.stl) };
+  }
+
+  // Games saved before box scores existed get one generated (deterministically) on load.
+  if (gameHistory.some(g => !g.box)) {
+    gameHistory.forEach(g => { if (!g.box) { try { g.box = makeBoxScore(g); } catch (e) {} } });
     saveHistory();
   }
 
@@ -2229,7 +2410,7 @@
       const date = d.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' });
       const time = d.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
       const ot = g.q > 4 ? (g.q === 5 ? 'OT' : (g.q - 4) + 'OT') : 'FINAL';
-      return `<div class="lb-game">
+      return `<div class="lb-game" data-game="${esc(g.id)}">
         <div class="lb-date">${esc(date)}<br>${esc(time)}</div>
         <div class="lb-match">
           <div class="lb-side ${aWin ? 'win' : 'lose'}">${logoImg(ta && ta.logo)}<span>${esc(displayName(g.na))}</span></div>
@@ -2241,11 +2422,82 @@
     }).join('') + lbActions();
   }
 
+  let lbGameId = null;
+  function pctStr(m, a) { return a ? Math.round(100 * m / a) + '%' : '–'; }
+  function totals(rows) {
+    const t = {};
+    for (const k of ['min', 'pts', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'oreb', 'reb', 'ast', 'stl', 'blk', 'to', 'pf']) t[k] = rows.reduce((s, r) => s + (r[k] || 0), 0);
+    return t;
+  }
+  function boxTable(rows, title, logo) {
+    const t = totals(rows);
+    const sorted = rows.slice().sort((x, y) => (y.st - x.st) || (y.min - x.min));
+    return `<div class="bx-sec bx-teamsec">${logoImg(logo)}${esc(title)}</div>
+      <div class="bx-scroll"><table class="bx-table">
+        <thead><tr><th class="l">Speler</th><th>MIN</th><th>PTS</th><th>FG</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th></tr></thead>
+        <tbody>${sorted.map((r, i) => `${i === 0 && r.st ? '<tr class="grp"><td class="l" colspan="12">Basis</td></tr>' : ''}${!r.st && (i === 0 || sorted[i - 1].st) ? '<tr class="grp"><td class="l" colspan="12">Bank</td></tr>' : ''}<tr>
+          <td class="l"><span class="no">${esc(r.no)}</span>${esc(r.n)}</td>
+          <td>${r.min}</td><td class="pts">${r.pts}</td>
+          <td>${r.fgm}-${r.fga}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
+          <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.to}</td><td>${r.pf}</td>
+        </tr>`).join('')}
+        <tr class="tot"><td class="l">Totaal</td><td>${t.min}</td><td class="pts">${t.pts}</td>
+          <td>${t.fgm}-${t.fga}</td><td>${t.tpm}-${t.tpa}</td><td>${t.ftm}-${t.fta}</td>
+          <td>${t.reb}</td><td>${t.ast}</td><td>${t.stl}</td><td>${t.blk}</td><td>${t.to}</td><td>${t.pf}</td></tr>
+        <tr class="pct"><td class="l"></td><td></td><td></td>
+          <td>${pctStr(t.fgm, t.fga)}</td><td>${pctStr(t.tpm, t.tpa)}</td><td>${pctStr(t.ftm, t.fta)}</td>
+          <td colspan="6"></td></tr>
+        </tbody>
+      </table></div>`;
+  }
+  function renderGameDetail() {
+    const g = gameHistory.find(x => x.id === lbGameId);
+    if (!g) { lbGameId = null; return renderGames(); }
+    if (!g.box) { g.box = makeBoxScore(g); saveHistory(); }
+    const ta = findTeam(g.na), tb = findTeam(g.nb);
+    const nA = displayName(g.na), nB = displayName(g.nb);
+    const aWin = g.a > g.b;
+    const ot = g.q > 4 ? (g.q === 5 ? 'Na verlenging' : 'Na ' + (g.q - 4) + ' verlengingen') : 'Einde';
+    const d = new Date(g.t).toLocaleDateString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    const TA = totals(g.box.a), TB = totals(g.box.b);
+    const cmpRows = [
+      ['Velddoelpunten', `${TA.fgm}-${TA.fga} (${pctStr(TA.fgm, TA.fga)})`, `${TB.fgm}-${TB.fga} (${pctStr(TB.fgm, TB.fga)})`, TA.fgm / (TA.fga || 1), TB.fgm / (TB.fga || 1)],
+      ['3-punters', `${TA.tpm}-${TA.tpa} (${pctStr(TA.tpm, TA.tpa)})`, `${TB.tpm}-${TB.tpa} (${pctStr(TB.tpm, TB.tpa)})`, TA.tpm, TB.tpm],
+      ['Vrije worpen', `${TA.ftm}-${TA.fta} (${pctStr(TA.ftm, TA.fta)})`, `${TB.ftm}-${TB.fta} (${pctStr(TB.ftm, TB.fta)})`, TA.ftm, TB.ftm],
+      ['Rebounds', TA.reb + ' (' + TA.oreb + ' off.)', TB.reb + ' (' + TB.oreb + ' off.)', TA.reb, TB.reb],
+      ['Assists', TA.ast, TB.ast, TA.ast, TB.ast],
+      ['Steals', TA.stl, TB.stl, TA.stl, TB.stl],
+      ['Blocks', TA.blk, TB.blk, TA.blk, TB.blk],
+      ['Balverlies', TA.to, TB.to, -TA.to, -TB.to],
+    ];
+    const all = g.box.a.map(r => ({ ...r, team: nA })).concat(g.box.b.map(r => ({ ...r, team: nB })));
+    const leader = k => all.reduce((best, r) => r[k] > best[k] ? r : best, all[0]);
+    const leaders = [['Punten', 'pts'], ['Rebounds', 'reb'], ['Assists', 'ast'], ['3-punters', 'tpm'], ['Steals', 'stl'], ['Blocks', 'blk']]
+      .map(([lbl, k]) => { const r = leader(k); return `<div class="bx-leader"><div class="lbl">${lbl}</div><div class="val">${r[k] || '–'}</div><div class="who">${r[k] ? esc(r.n) + ' · ' + esc(r.team) : '&nbsp;'}</div></div>`; }).join('');
+    lbBody.innerHTML = `
+      <div class="lb-actions" style="justify-content:flex-start;padding:10px 14px 0"><button id="lbBack">‹ Uitslagen</button></div>
+      <div class="bx-head">
+        <div class="bx-team ${aWin ? '' : 'lose'}">${logoImg(ta && ta.logo)}<span>${esc(nA)}</span></div>
+        <div class="bx-final">${g.a}–${g.b}<small>${esc(ot)} · ${esc(d)}</small></div>
+        <div class="bx-team ${aWin ? 'lose' : ''}">${logoImg(tb && tb.logo)}<span>${esc(nB)}</span></div>
+      </div>
+      <div class="bx-sec">Uitblinkers</div>
+      <div class="bx-leaders">${leaders}</div>
+      <div class="bx-sec">Teamstatistieken</div>
+      <table class="bx-cmp"><tbody>${cmpRows.map(([l, a, b, va, vb]) =>
+        `<tr><td class="${va > vb ? 'best' : ''}">${a}</td><td>${l}</td><td class="${vb > va ? 'best' : ''}">${b}</td></tr>`).join('')}</tbody></table>
+      ${boxTable(g.box.a, nA, ta && ta.logo)}
+      ${boxTable(g.box.b, nB, tb && tb.logo)}
+      <div class="bx-note">Spelersstatistieken zijn gesimuleerd op basis van de selectie en hun gemiddelden, en kloppen met de eindscore.</div>`;
+  }
+
   function renderLeaderboard() {
     const n = gameHistory.length;
     lbSub.textContent = n + (n === 1 ? ' wedstrijd' : ' wedstrijden') + ' gespeeld';
     lbModal.querySelectorAll('.lb-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === lbTab));
-    if (lbTab === 'standings') renderStandings(); else renderGames();
+    if (lbTab === 'standings') renderStandings();
+    else if (lbGameId) renderGameDetail();
+    else renderGames();
   }
   function openLeaderboard() {
     renderLeaderboard();
@@ -2263,7 +2515,8 @@
   lbModal.addEventListener('click', e => {
     if (e.target === lbModal) return closeLeaderboard();
     const tab = e.target.closest('.lb-tab');
-    if (tab) { lbTab = tab.dataset.tab; renderLeaderboard(); lbBody.scrollTop = 0; return; }
+    if (tab) { lbTab = tab.dataset.tab; lbGameId = null; renderLeaderboard(); lbBody.scrollTop = 0; return; }
+    if (e.target.id === 'lbBack') { lbGameId = null; renderLeaderboard(); lbBody.scrollTop = 0; return; }
     const del = e.target.closest('[data-del]');
     if (del) {
       const g = gameHistory.find(x => x.id === del.dataset.del);
@@ -2274,6 +2527,8 @@
       }
       return;
     }
+    const row = e.target.closest('[data-game]');
+    if (row) { lbGameId = row.dataset.game; renderLeaderboard(); lbBody.scrollTop = 0; return; }
     if (e.target.id === 'lbClear') {
       if (confirm('Alle ' + gameHistory.length + ' wedstrijden en het klassement wissen?')) {
         gameHistory = [];
